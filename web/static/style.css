@@ -1,0 +1,7 @@
+body { font-family: system-ui, sans-serif; background-color: #f3ecfc; color: #17233b; margin: 0; }
+main { max-width: 650px; margin: 40px auto; padding: 24px; background: white; border-radius: 16px; }
+h1 { color: #7139b7; }
+input, button { padding: 10px; border-radius: 8px; border: 1px solid #b6b0c5; }
+button { background: #7139b7; color: white; cursor: pointer; }
+li { display: flex; justify-content: space-between; align-items: center; padding: 8px; }
+.notice { background: #e9f5ef; padding: 12px; }

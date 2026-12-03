@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="fr">
+<head>
+    <meta charset="utf-8">
+    <title>RIN - Filtrag DNS</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+
+  </head>
+  <body>
+    <main>
+        <h1>Projet RIN</h1>
+        <p>Domaines bloqués - mode test</p>
+        <form method="post" action="/ajouter">
+            <input name="domaine" placeholder="exemple.test" required>
+            <button>Ajouter</button>
+        </form>
+        <ul>
+            {% for domaine in domaines %}
+            <li>{{ domaine }}
+                <form method="post" action="/supprimer">
+                    <input type="hidden" name="domaine" value="{{ domaine }}">
+                    <button>Supprimer</button>
+                </form>
+            </li>S
+            {% else %}
+            <li>Aucun domaine.</li>
+            {% endfor %}
+        </ul>
+        <form method="post" action="/simuler">
+            <button>Simuler un blocage</button>
+        </form>
+        {% if simulation %}
+        <p class="notice">Événement simulé : DNS bloqué</p>
+        {% endif %}
+    </main>
+</body>
+</html>
