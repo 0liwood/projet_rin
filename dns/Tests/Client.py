@@ -1,7 +1,7 @@
 import socket
 
 IP = "127.0.0.1"
-PORT = 5353
+PORT = 6767
 
 client = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 client.settimeout(3)

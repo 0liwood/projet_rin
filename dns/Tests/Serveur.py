@@ -1,7 +1,7 @@
 import socket
 
 IP = "127.0.0.1"
-PORT = 5353
+PORT = 6767
 
 serveur = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 
@@ -12,7 +12,7 @@ print("Serveur actif")
 while True:
     data, adresse = serveur.recvfrom(4096)
 
-    print("Message :", data.decode())
+    print("Donnees brutes :", data)
+    print("Hexadecimal :", data.hex())
+    print("Taille :", len(data), "octets")
     print("Adresse :", adresse)
-
-    serveur.sendto(b"Message recu", adresse)
