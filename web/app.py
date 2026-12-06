@@ -1,9 +1,12 @@
-from flask import Flask, render_template, request, redirect, url_for
+from flask import Flask, jsonify, render_template, request, redirect, url_for, jsonify
 from pathlib import Path
+import random
 import re
 
 app = Flask(__name__)
 LISTE = Path(__file__).with_name("test_blacklist.txt")
+
+SEUIL_CPU = 75
 
 def lire():
     if not LISTE.exists():
@@ -15,7 +18,7 @@ def sauver(domaines):
  
 @app.get("/")
 def accueil():
-    return render_template("index.html", domaines=lire(), simulation=request.args.get("sim") == "1")
+    return render_template("index.html", domaines=lire(), simulation=request.args.get("sim") == "1", seuil_cpu=SEUIL_CPU)
 
 @app.post("/ajouter")
 def ajouter():
@@ -37,6 +40,22 @@ def supprimer():
 @app.post("/simuler")
 def simuler():
     return redirect(url_for("accueil", sim=1))
+
+ALERTES_TEST = [
+    "Domaine bloqué détecté",
+    "Connexion DNS perdue",
+    "Tentative d'accès suspecte",
+]
+
+@app.get("/api/etat")
+def etat():
+    cpu = round(random.uniform(40, 90), 1)
+
+    alerte = None
+    if random.random() < 0.25:
+        alerte = random.choice(ALERTES_TEST)
+
+    return jsonify(cpu=cpu, seuil=SEUIL_CPU, alerte=alerte)
 
 if __name__ == '__main__':
     app.run(host='127.0.0.1', port=5000)
