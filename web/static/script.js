@@ -120,4 +120,4 @@ async function chargerEtat() {
 }
 
 chargerEtat();
-setInterval(chargerEtat, 3000);
+setInterval(chargerEtat, 1000);

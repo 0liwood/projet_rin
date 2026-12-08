@@ -14,7 +14,8 @@ Le service domotique publie ses mesures avec `POST /temperature` en JSON :
 - `alertes` : nouvelles alertes avec un identifiant, un message, une date et
   une heure.
 
-Le navigateur interroge `GET /api/etat` toutes les trois secondes. L'état
+La domotique mesure et transmet la température chaque seconde. Le navigateur
+interroge `GET /api/etat` toutes les secondes. L'état
 domotique est signalé comme déconnecté après 15 secondes sans mesure. Le seuil
 de température est de 70 °C par défaut et peut être réglé avec
 `DOMOTIQUE_SEUIL_C`.

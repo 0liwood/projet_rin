@@ -236,7 +236,7 @@ def surveiller(led, ventilateur, reception, url_serveur, seuil):
         # MESURE DE LA TEMPÉRATURE
         # ==========================================
 
-        # Planifie la prochaine mesure dans 5 secondes.
+        # Planifie la prochaine mesure dans une seconde.
         prochaine_mesure = monotonic() + INTERVALLE_MESURE
 
         try:
