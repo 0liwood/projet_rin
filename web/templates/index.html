@@ -5,80 +5,74 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>RIN - Filtrag DNS</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-    <script>
-        try {
-            if (localStorage.getItem("theme") === "nuit") {
-                document.documentElement.setAttribute("data-theme", "nuit");
-            }
-        } catch(e) {}
-    </script>
-
   </head>
-  <body>
-    <body data-seuil="{{ seuil_cpu }}">
-        <main>
-            <header class="entete">
-                <h1>Projet RIN</h1>
-                <button id="btn-theme" type="button" class="secondaire">Mode nuit</button>
-            </header>
+  <body data-seuil="{{ seuil_cpu }}">
+    <main>
+        <header class="entete">
+            <h1>Projet RIN</h1>
+            <button id="btn-theme" type="button" class="secondaire">Mode nuit</button>
+        </header>
 
-            <section class="tableau" aria-label="Tableau de bord">
-                <div class="carte">
-                    <span class="etiquette">Date</span>
-                    <span class="valeur" id="date">--</span>
-                </div>
-                <div class="carte">
-                    <span class="etiquette">Heure</span>
-                    <span class="valeur" id="heure">--:--:--</span>
-                </div>
-                <div class="carte" id="carte-cpu">
-                    <span class="etiquette">Température CPU</span>
-                    <span class="valeur" id="cpu">-- °C</span>
-                    <span class="sous-texte" id="etat-cpu">En attente...</span> 
-                </div>
-            </section>
-
-            <div id="bandeau-alerte" class="bandeau-alerte" hidden role="alert">
-                Alerte : le CPU surchauffe !
+        <section class="tableau" aria-label="Tableau de bord">
+            <div class="carte">
+                <span class="etiquette">Date</span>
+                <span class="valeur" id="date">--</span>
             </div>
+            <div class="carte">
+                <span class="etiquette">Heure</span>
+                <span class="valeur" id="heure">--:--</span>
+            </div>
+            <div class="carte">
+                <span class="etiquette">Mode domotique</span>
+                <span class="valeur" id="mode-domotique">En attente...</span>
+            </div>
+            <div class="carte" id="carte-cpu">
+                <span class="etiquette">Température CPU</span>
+                <span class="valeur" id="cpu">-- °C</span>
+                <span class="sous-texte" id="etat-cpu">En attente...</span>
+            </div>
+        </section>
 
-            <section class="journal">
-                <h2>Journal des alertes</h2>
-                <ul id="listes-alertes">
-                    <li class="vide">Aucune alerte à afficher.</li>
-                </ul>
-            </section>
+        <div id="bandeau-alerte" class="bandeau-alerte" hidden role="alert">
+            Alerte : le CPU surchauffe !
+        </div>
 
-            <h2>Domaines bloqués</h2>
-
-            <p class="sous-texte">Mode test</p>
-
-            <form class="ajout" method="post" action="/ajouter">
-                <input name="domaine" placeholder="exemple.test" required>
-                <button>Ajouter</button>
-            </form>
-
-            <ul class="domaines">
-                {% for domaine in domaines %}
-                <li>{{ domaine }}
-                    <form method="post" action="/supprimer">
-                        <input type="hidden" name="domaine" value="{{ domaine }}">
-                        <button>Supprimer</button>
-                    </form>
-                </li>
-                {% else %}
-                <li class="vide">Aucun domaine à afficher.</li>
-                {% endfor %}
+        <section class="journal">
+            <h2>Journal des alertes</h2>
+            <ul id="liste-alertes">
+                <li class="vide">Aucune alerte à afficher.</li>
             </ul>
+        </section>
 
-            <form method="post" action="/simuler">
-                <button>Simuler un blocage</button>
-            </form>
-            {% if simulation %}
-            <p class="notice">Événement simulé : DNS bloqué</p>
-            {% endif %}
-        </main>
-        
-        <script script src="{{ url_for('static', filename='script.js') }}"></script>
+        <h2>Domaines bloqués</h2>
+        <p class="sous-texte">Mode test</p>
+
+        <form class="ajout" method="post" action="/ajouter">
+            <input name="domaine" placeholder="exemple.test" required>
+            <button>Ajouter</button>
+        </form>
+
+        <ul class="domaines">
+            {% for domaine in domaines %}
+            <li>{{ domaine }}
+                <form method="post" action="/supprimer">
+                    <input type="hidden" name="domaine" value="{{ domaine }}">
+                    <button>Supprimer</button>
+                </form>
+            </li>
+            {% else %}
+            <li class="vide">Aucun domaine à afficher.</li>
+            {% endfor %}
+        </ul>
+
+        <form method="post" action="/simuler">
+            <button>Simuler un blocage</button>
+        </form>
+        {% if simulation %}
+        <p class="notice">Événement simulé : DNS bloqué</p>
+        {% endif %}
+    </main>
+
+    <script src="{{ url_for('static', filename='script.js', v='6') }}"></script>
 </body>
 </html>

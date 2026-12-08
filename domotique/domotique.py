@@ -1,13 +1,15 @@
 
 import json
 import socket
+from datetime import datetime
+from uuid import uuid4
 
 from os import environ
 from subprocess import getoutput
 from time import localtime, monotonic, sleep
 from urllib.request import Request, urlopen
 
-from gpiozero import PWMLED, OutputDevice
+from gpiozero import LED, PWMLED
 
 
 # ==================================================
@@ -15,12 +17,12 @@ from gpiozero import PWMLED, OutputDevice
 # ==================================================
 
 GPIO_LED = 17
-GPIO_VENTILATEUR = 27
+GPIO_LED_VENTILATEUR = 27
 
-INTERVALLE_MESURE = 5
+INTERVALLE_MESURE = 3
 
 HEURE_DEBUT_JOUR = 7
-HEURE_DEBUT_NUIT = 20
+HEURE_DEBUT_NUIT = 15
 
 INTENSITE_LED_JOUR = 1.0
 INTENSITE_LED_NUIT = 0.2
@@ -34,6 +36,7 @@ DUREE_LED_NUIT = 0.1
 # ==================================================
 
 alertes = 0
+alertes_en_attente = []
 
 # None signifie qu'aucune alerte n'a encore été reçue.
 annee = None
@@ -82,6 +85,12 @@ def traiter_alerte_adblocker(led):
     heure = maintenant[3]
     minute = maintenant[4]
     seconde = maintenant[5]
+    alertes_en_attente.append({
+        "id": uuid4().hex,
+        "message": "Alerte reçue de l'adblocker",
+        "date": f"{annee:04d}-{mois:02d}-{jour:02d}",
+        "heure": f"{heure:02d}:{minute:02d}:{seconde:02d}"
+    })
 
     try:
 
@@ -132,12 +141,23 @@ def lire_temperature_cpu():
 # TRANSMISSION DES DONNÉES AU SERVEUR
 # ==================================================
 
-def envoyer_mesure(url_serveur, temperature, alerte_surchauffe):
+def envoyer_mesure(
+    url_serveur,
+    temperature,
+    alerte_surchauffe,
+    mode_nuit,
+    alertes_a_transmettre
+):
+    maintenant = datetime.now().astimezone()
 
     # Prépare les données au format JSON.
     donnees = json.dumps({
         "temperature_c": temperature,
-        "alerte_surchauffe": alerte_surchauffe
+        "alerte_surchauffe": alerte_surchauffe,
+        "date": maintenant.strftime("%Y-%m-%d"),
+        "heure": maintenant.strftime("%H:%M:%S"),
+        "mode": "nuit" if mode_nuit else "jour",
+        "alertes": alertes_a_transmettre
     }).encode("utf-8")
 
     # Prépare la requête HTTP.
@@ -157,12 +177,12 @@ def envoyer_mesure(url_serveur, temperature, alerte_surchauffe):
 # SURVEILLANCE PRINCIPALE
 # ==================================================
 
-def surveiller(led, ventilateur, reception, url_serveur, seuil):
+def surveiller(led, led_ventilateur, reception, url_serveur, seuil):
 
     prochaine_mesure = monotonic()
 
-    # Indique si une alerte de surchauffe a été envoyée.
-    alerte_envoyee = False
+    # Évite de créer plusieurs événements pendant la même surchauffe.
+    surchauffe_signalee = False
 
     # Permet de détecter un changement de mode.
     ancien_mode_nuit = None
@@ -216,7 +236,7 @@ def surveiller(led, ventilateur, reception, url_serveur, seuil):
         # MESURE DE LA TEMPÉRATURE
         # ==========================================
 
-        # Planifie la prochaine mesure dans 5 secondes.
+        # Planifie la prochaine mesure dans trois secondes.
         prochaine_mesure = monotonic() + INTERVALLE_MESURE
 
         try:
@@ -232,35 +252,37 @@ def surveiller(led, ventilateur, reception, url_serveur, seuil):
         print(f"Température du CPU : {temperature:.1f} °C")
 
         # ==========================================
-        # CONTRÔLE DU VENTILATEUR
+        # CONTRÔLE DE LA LED QUI REPRÉSENTE LE VENTILATEUR
         # ==========================================
 
         if temperature >= seuil:
 
-            ventilateur.on()
+            led_ventilateur.on()
 
             surchauffe = True
 
         else:
 
-            ventilateur.off()
+            led_ventilateur.off()
 
             surchauffe = False
 
             # Autorise une nouvelle alerte de surchauffe.
-            alerte_envoyee = False
+            surchauffe_signalee = False
 
         # ==========================================
         # GESTION DE L'ALERTE DE SURCHAUFFE
         # ==========================================
 
-        if surchauffe and not alerte_envoyee:
-
-            alerte_surchauffe = True
-
-        else:
-
-            alerte_surchauffe = False
+        if surchauffe and not surchauffe_signalee:
+            maintenant = datetime.now().astimezone()
+            alertes_en_attente.append({
+                "id": uuid4().hex,
+                "message": f"Surchauffe CPU ({temperature:.1f} °C)",
+                "date": maintenant.strftime("%Y-%m-%d"),
+                "heure": maintenant.strftime("%H:%M:%S")
+            })
+            surchauffe_signalee = True
 
         # ==========================================
         # ENVOI DES DONNÉES AU SERVEUR
@@ -271,7 +293,9 @@ def surveiller(led, ventilateur, reception, url_serveur, seuil):
             envoyer_mesure(
                 url_serveur,
                 temperature,
-                alerte_surchauffe
+                surchauffe,
+                mode_nuit,
+                alertes_en_attente
             )
 
         except (OSError, ValueError) as erreur:
@@ -280,7 +304,7 @@ def surveiller(led, ventilateur, reception, url_serveur, seuil):
 
         else:
 
-            alerte_envoyee = surchauffe
+            alertes_en_attente.clear()
 
 
 # ==================================================
@@ -296,7 +320,7 @@ def main():
     )
 
     # Seuil de température du CPU.
-    seuil = float(environ.get("DOMOTIQUE_SEUIL_C", "70"))
+    seuil = float(environ.get("DOMOTIQUE_SEUIL_C", "49"))
 
     # Port de réception des alertes.
     port = int(environ.get("DOMOTIQUE_PORT_ALERTES", "6767"))
@@ -308,14 +332,14 @@ def main():
 
             reception.bind(("127.0.0.1", port))
 
-            # Initialisation de la LED et du ventilateur.
-            with PWMLED(GPIO_LED) as led, OutputDevice(GPIO_VENTILATEUR) as ventilateur:
+            # La LED sur GPIO27 représente le ventilateur.
+            with PWMLED(GPIO_LED) as led, LED(GPIO_LED_VENTILATEUR) as led_ventilateur:
 
                 print("Démarrage du service de domotique.")
 
                 surveiller(
                     led,
-                    ventilateur,
+                    led_ventilateur,
                     reception,
                     url_serveur,
                     seuil
