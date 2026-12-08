@@ -1,12 +1,27 @@
-from flask import Flask, jsonify, render_template, request, redirect, url_for, jsonify
+from datetime import datetime
+import math
+from os import environ
 from pathlib import Path
-import random
 import re
+from threading import Lock
+from time import monotonic
+
+from flask import Flask, jsonify, render_template, request, redirect, url_for
 
 app = Flask(__name__)
 LISTE = Path(__file__).with_name("test_blacklist.txt")
 
-SEUIL_CPU = 75
+SEUIL_CPU = float(environ.get("DOMOTIQUE_SEUIL_C", "49"))
+ETAT_DOMOTIQUE = {
+    "temperature_c": None,
+    "alerte_surchauffe": False,
+    "date": None,
+    "heure": None,
+    "mode": None,
+    "alertes": []
+}
+VERROU_ETAT = Lock()
+DERNIERE_RECEPTION = None
 
 def lire():
     if not LISTE.exists():
@@ -41,21 +56,90 @@ def supprimer():
 def simuler():
     return redirect(url_for("accueil", sim=1))
 
-ALERTES_TEST = [
-    "Domaine bloqué détecté",
-    "Connexion DNS perdue",
-    "Tentative d'accès suspecte",
-]
-
 @app.get("/api/etat")
 def etat():
-    cpu = round(random.uniform(40, 90), 1)
+    with VERROU_ETAT:
+        donnees = {
+            **ETAT_DOMOTIQUE,
+            "heure": (
+                ETAT_DOMOTIQUE["heure"][:5]
+                if ETAT_DOMOTIQUE["heure"]
+                else None
+            ),
+            "alertes": list(ETAT_DOMOTIQUE["alertes"]),
+            "cpu": ETAT_DOMOTIQUE["temperature_c"],
+            "seuil": SEUIL_CPU,
+            "connecte": (
+                DERNIERE_RECEPTION is not None
+                and monotonic() - DERNIERE_RECEPTION <= 15
+            )
+        }
 
-    alerte = None
-    if random.random() < 0.25:
-        alerte = random.choice(ALERTES_TEST)
+    return jsonify(donnees)
 
-    return jsonify(cpu=cpu, seuil=SEUIL_CPU, alerte=alerte)
+
+@app.post("/temperature")
+def recevoir_mesure():
+    global DERNIERE_RECEPTION
+
+    donnees = request.get_json(silent=True)
+    if not isinstance(donnees, dict):
+        return jsonify(erreur="Le corps doit contenir un objet JSON."), 400
+
+    temperature = donnees.get("temperature_c")
+    date = donnees.get("date")
+    heure = donnees.get("heure")
+    mode = donnees.get("mode")
+    surchauffe = donnees.get("alerte_surchauffe")
+    alertes = donnees.get("alertes")
+
+    if (
+        isinstance(temperature, bool)
+        or not isinstance(temperature, (int, float))
+        or temperature < 0
+        or temperature > 150
+        or not math.isfinite(temperature)
+        or not isinstance(date, str)
+        or not isinstance(heure, str)
+        or not isinstance(mode, str)
+        or mode not in ("jour", "nuit")
+        or not isinstance(surchauffe, bool)
+        or not isinstance(alertes, list)
+    ):
+        return jsonify(erreur="Les données de domotique sont invalides."), 400
+
+    try:
+        datetime.strptime(f"{date} {heure}", "%Y-%m-%d %H:%M:%S")
+    except ValueError:
+        return jsonify(erreur="La date ou l'heure est invalide."), 400
+
+    for alerte in alertes:
+        if (
+            not isinstance(alerte, dict)
+            or not isinstance(alerte.get("id"), str)
+            or not isinstance(alerte.get("message"), str)
+            or not isinstance(alerte.get("date"), str)
+            or not isinstance(alerte.get("heure"), str)
+        ):
+            return jsonify(erreur="Le journal d'alertes est invalide."), 400
+
+    with VERROU_ETAT:
+        ETAT_DOMOTIQUE.update({
+            "temperature_c": round(temperature, 1),
+            "alerte_surchauffe": surchauffe,
+            "date": date,
+            "heure": heure,
+            "mode": mode
+        })
+        alertes_connues = {alerte["id"] for alerte in ETAT_DOMOTIQUE["alertes"]}
+        for alerte in alertes:
+            if alerte["id"] not in alertes_connues:
+                ETAT_DOMOTIQUE["alertes"].append(alerte)
+                alertes_connues.add(alerte["id"])
+        ETAT_DOMOTIQUE["alertes"] = ETAT_DOMOTIQUE["alertes"][-50:]
+        DERNIERE_RECEPTION = monotonic()
+
+    return jsonify(ok=True)
 
 if __name__ == '__main__':
     app.run(host='127.0.0.1', port=5000)
