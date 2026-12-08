@@ -57,7 +57,9 @@ function afficherDate(date) {
 }
 
 function afficherHeure(heure) {
-    return heure ? heure.slice(0, 5) : "--:--";
+    if (!heure) return "--:--";
+    const correspondance = heure.match(/^(\d{1,2}:\d{2})/);
+    return correspondance ? correspondance[1] : "--:--";
 }
 
 function majAlertes(alertes) {

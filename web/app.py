@@ -11,7 +11,7 @@ from flask import Flask, jsonify, render_template, request, redirect, url_for
 app = Flask(__name__)
 LISTE = Path(__file__).with_name("test_blacklist.txt")
 
-SEUIL_CPU = float(environ.get("DOMOTIQUE_SEUIL_C", "70"))
+SEUIL_CPU = float(environ.get("DOMOTIQUE_SEUIL_C", "49"))
 ETAT_DOMOTIQUE = {
     "temperature_c": None,
     "alerte_surchauffe": False,
@@ -59,9 +59,18 @@ def simuler():
 @app.get("/api/etat")
 def etat():
     with VERROU_ETAT:
+        alertes = [
+            {**alerte, "heure": alerte["heure"][:5]}
+            for alerte in ETAT_DOMOTIQUE["alertes"]
+        ]
         donnees = {
             **ETAT_DOMOTIQUE,
-            "alertes": list(ETAT_DOMOTIQUE["alertes"]),
+            "heure": (
+                ETAT_DOMOTIQUE["heure"][:5]
+                if ETAT_DOMOTIQUE["heure"]
+                else None
+            ),
+            "alertes": alertes,
             "cpu": ETAT_DOMOTIQUE["temperature_c"],
             "seuil": SEUIL_CPU,
             "connecte": (
@@ -129,7 +138,10 @@ def recevoir_mesure():
         alertes_connues = {alerte["id"] for alerte in ETAT_DOMOTIQUE["alertes"]}
         for alerte in alertes:
             if alerte["id"] not in alertes_connues:
-                ETAT_DOMOTIQUE["alertes"].append(alerte)
+                ETAT_DOMOTIQUE["alertes"].append({
+                    **alerte,
+                    "heure": alerte["heure"][:5]
+                })
                 alertes_connues.add(alerte["id"])
         ETAT_DOMOTIQUE["alertes"] = ETAT_DOMOTIQUE["alertes"][-50:]
         DERNIERE_RECEPTION = monotonic()

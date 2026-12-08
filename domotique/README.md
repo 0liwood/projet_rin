@@ -17,7 +17,7 @@ python3 domotique/domotique.py
 Pour changer l'URL du serveur web, définir `DOMOTIQUE_URL_SERVEUR` avant de
 lancer le service, par exemple avec `export DOMOTIQUE_URL_SERVEUR=...`.
 
-Le seuil de surchauffe est de 70 °C par défaut. La variable
+Le seuil de surchauffe est de 49 °C par défaut. La variable
 `DOMOTIQUE_SEUIL_C` permet de le modifier; utiliser la même valeur pour le
 service web et le service domotique. Le programme nécessite les composants
 GPIO et la commande `vcgencmd` disponibles sur le Raspberry Pi.

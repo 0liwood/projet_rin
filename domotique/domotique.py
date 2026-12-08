@@ -320,7 +320,7 @@ def main():
     )
 
     # Seuil de température du CPU.
-    seuil = float(environ.get("DOMOTIQUE_SEUIL_C", "70"))
+    seuil = float(environ.get("DOMOTIQUE_SEUIL_C", "49"))
 
     # Port de réception des alertes.
     port = int(environ.get("DOMOTIQUE_PORT_ALERTES", "6767"))
