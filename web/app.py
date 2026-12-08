@@ -9,7 +9,7 @@ from time import monotonic
 from flask import Flask, jsonify, render_template, request, redirect, url_for
 
 app = Flask(__name__)
-LISTE = Path(__file__).with_name("test_blacklist.txt")
+LISTE = Path(__file__).resolve().parent.parent / "dns" / "blacklist.txt"
 
 SEUIL_CPU = float(environ.get("DOMOTIQUE_SEUIL_C", "49"))
 ETAT_DOMOTIQUE = {
