@@ -1,14 +1,24 @@
 const racine = document.documentElement;
 const boutonTheme = document.getElementById("btn-theme");
+let dernierModeDomotique = null;
 
 function majBoutonTheme() {
     const nuit = racine.getAttribute("data-theme") === "nuit";
     boutonTheme.textContent = nuit ? "Mode jour" : "Mode nuit";
 }
 
+function appliquerTheme(nuit) {
+    if (nuit) {
+        racine.setAttribute("data-theme", "nuit");
+    } else {
+        racine.removeAttribute("data-theme");
+    }
+    majBoutonTheme();
+}
+
 try {
     if (localStorage.getItem("theme") === "nuit") {
-        racine.setAttribute("data-theme", "nuit");
+        appliquerTheme(true);
     }
 } catch (erreur) {
     console.warn("Le thème ne peut pas être enregistré.", erreur);
@@ -16,17 +26,12 @@ try {
 
 boutonTheme.addEventListener("click", () => {
     const nuit = racine.getAttribute("data-theme") === "nuit";
-    if (nuit) {
-        racine.removeAttribute("data-theme");
-    } else {
-        racine.setAttribute("data-theme", "nuit");
-    }
+    appliquerTheme(!nuit);
     try {
         localStorage.setItem("theme", nuit ? "jour" : "nuit");
     } catch (erreur) {
         console.warn("Le thème ne peut pas être enregistré.", erreur);
     }
-    majBoutonTheme();
 });
 majBoutonTheme();
 
@@ -85,6 +90,18 @@ function majAlertes(alertes) {
 function majEtat(donnees) {
     valeurDate.textContent = afficherDate(donnees.date);
     valeurHeure.textContent = afficherHeure(donnees.heure);
+    if (
+        (donnees.mode === "jour" || donnees.mode === "nuit")
+        && donnees.mode !== dernierModeDomotique
+    ) {
+        appliquerTheme(donnees.mode === "nuit");
+        try {
+            localStorage.setItem("theme", donnees.mode);
+        } catch (erreur) {
+            console.warn("Le thème ne peut pas être enregistré.", erreur);
+        }
+        dernierModeDomotique = donnees.mode;
+    }
     valeurMode.textContent = donnees.mode
         ? `Mode ${donnees.mode}`
         : "En attente...";
