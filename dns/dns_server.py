@@ -1,21 +1,52 @@
 
 import socket
 import struct
-from pathlib import Path  # ETAPE 7
+from pathlib import Path
+from datetime import datetime
 
 
-# CONFIGURATION
-IP = "127.0.0.1"
+# ========== CONFIGURATION ==========
+
+IP = "192.168.50.1"
 PORT = 6767
 
 DNS_IP = "1.1.1.1"
 DNS_PORT = 53
 
-# ETAPE 7 : Emplacement de la blacklist
 BLACKLIST = Path(__file__).resolve().parent / "blacklist.txt"
 
+TYPES_DNS = {
+    1: "A",
+    2: "NS",
+    5: "CNAME",
+    12: "PTR",
+    15: "MX",
+    16: "TXT",
+    28: "AAAA",
+    33: "SRV",
+    65: "HTTPS"
+}
 
-# ETAPE 5 : Extraction du domaine
+
+# ========== AFFICHAGE ==========
+
+def log(statut, message):
+    heure = datetime.now().strftime("%H:%M:%S")
+
+    couleurs = {
+        "AUTORISE": "\033[92m",
+        "BLOQUE": "\033[91m",
+        "ERREUR": "\033[93m"
+    }
+
+    couleur = couleurs.get(statut, "")
+    reset = "\033[0m"
+
+    print(f"{couleur}[{heure}] [{statut}] {message}{reset}")
+
+
+# ========== EXTRACTION DNS ==========
+
 def extraire_domaine(data):
     position = 12
     segments = []
@@ -41,28 +72,26 @@ def extraire_domaine(data):
 
         position += longueur
 
-    domaine = ".".join(segments)
-
-    return domaine, position
+    return ".".join(segments), position
 
 
-# ETAPE 6 : Redirection DNS
+# ========== REDIRECTION DNS ==========
+
 def rediriger_requete(data):
     with socket.socket(
-        socket.AF_INET,
-        socket.SOCK_DGRAM
+        socket.AF_INET, socket.SOCK_DGRAM
     ) as dns_externe:
 
         dns_externe.settimeout(3)
-
         dns_externe.sendto(data, (DNS_IP, DNS_PORT))
 
-        reponse, adresse_dns = dns_externe.recvfrom(4096)
+        reponse, _ = dns_externe.recvfrom(4096)
 
         return reponse
 
 
-# ETAPE 7 : Chargement de la blacklist
+# ========== BLACKLIST ==========
+
 def charger_blacklist():
     domaines = set()
 
@@ -76,7 +105,6 @@ def charger_blacklist():
     return domaines
 
 
-# ETAPE 7 : Verification du domaine
 def domaine_bloque(domaine, blacklist):
     segments = domaine.lower().rstrip(".").split(".")
 
@@ -89,134 +117,114 @@ def domaine_bloque(domaine, blacklist):
     return False
 
 
-# ETAPE 7 : Charger la blacklist au demarrage
+# ========== REPONSE NXDOMAIN ==========
+
+def creer_reponse_blocage(data, identifiant, flags, position):
+    qr = 1 << 15
+    ra = 1 << 7
+    rd = flags & 0x0100
+    cd = flags & 0x0010
+    rcode = 3
+
+    flags_reponse = qr | ra | rd | cd | rcode
+
+    header = struct.pack(
+        "!6H", identifiant, flags_reponse, 1, 0, 0, 0
+    )
+
+    question = data[12:position + 4]
+
+    return header + question
+
+
+# ========== DEMARRAGE ==========
+
 try:
     blacklist = charger_blacklist()
 
 except OSError as erreur:
-    print("Impossible de charger la blacklist :", erreur)
+    log("ERREUR", erreur)
     raise SystemExit(1)
 
-print("Domaines charges :", len(blacklist))
 
-
-# CREATION DU SERVEUR UDP
 serveur = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-
 serveur.bind((IP, PORT))
 serveur.settimeout(1)
 
-print("Serveur actif sur", serveur.getsockname())
+print("========== PROJET RIN - DNS ==========")
+print(f"Serveur : {IP}:{PORT}")
+print(f"DNS externe : {DNS_IP}:{DNS_PORT}")
+print(f"Domaines bloques : {len(blacklist)}")
+print("======================================")
 
 
-# BOUCLE PRINCIPALE
+# ========== BOUCLE PRINCIPALE ==========
+
 try:
     while True:
         try:
             data, adresse = serveur.recvfrom(4096)
 
-            print("\nDonnees brutes :", data)
-            print("Hexadecimal :", data.hex())
-            print("Taille :", len(data), "octets")
-            print("Adresse :", adresse)
-
-            # ETAPE 4 : Validation du paquet
             if len(data) < 12:
-                print("Paquet trop court")
-                continue
+                raise ValueError("Paquet trop court")
 
-            # ETAPE 4 : Decodage du header
-            header = data[:12]
+            # Decodage du header
+            identifiant, flags, qdcount, _, _, _ = struct.unpack(
+                "!6H", data[:12]
+            )
 
-            (
-                identifiant,
-                flags,
-                qdcount,
-                ancount,
-                nscount,
-                arcount
-            ) = struct.unpack("!6H", header)
-
-            print("\n----Header DNS----")
-            print("Identifiant :", f"0x{identifiant:04X}")
-            print("Flags :", f"0x{flags:04X}")
-            print("Questions :", qdcount)
-            print("Reponses :", ancount)
-            print("Autorites :", nscount)
-            print("Additionnelles :", arcount)
-
-            # ETAPE 4 : Decodage des flags
             qr = (flags >> 15) & 0x01
             opcode = (flags >> 11) & 0x0F
-            rd = (flags >> 8) & 0x01
-            ra = (flags >> 7) & 0x01
-            rcode = flags & 0x0F
 
-            print("\n----Configuration----")
-            print("QR :", qr)
-            print("OPCODE :", opcode)
-            print("RD :", rd)
-            print("RA :", ra)
-            print("Rcode :", rcode)
+            if qr != 0 or opcode != 0 or qdcount != 1:
+                raise ValueError("Requete DNS non supportee")
 
-            # ETAPE 5 : Validation de la question
-            if qdcount != 1:
-                print("Nombre de questions non supporte")
-                continue
-
-            # ETAPE 5 : Extraction du domaine
+            # Extraction de la question
             domaine, position = extraire_domaine(data)
 
             if position + 4 > len(data):
-                print("Question DNS incomplete")
-                continue
+                raise ValueError("Question DNS incomplete")
 
-            # ETAPE 5 : QTYPE et QCLASS
             qtype, qclass = struct.unpack(
                 "!2H", data[position:position + 4]
             )
 
-            print("\n----Question DNS----")
-            print("Domaine :", domaine)
-            print("QTYPE :", qtype)
-            print("QCLASS :", qclass)
+            type_dns = TYPES_DNS.get(qtype, str(qtype))
 
-            # ETAPE 7 : Filtrage DNS
-            print("\n----Filtrage DNS----")
+            message = f"{domaine} ({type_dns})"
 
+            # Filtrage
             if domaine_bloque(domaine, blacklist):
-                print("[BLOQUE]", domaine)
-                continue
 
-            print("[AUTORISE]", domaine)
+                reponse = creer_reponse_blocage(
+                    data, identifiant, flags, position
+                )
 
-            # ETAPE 6 : Redirection DNS
-            print("\n----Redirection DNS----")
+                statut = "BLOQUE"
 
-            try:
-                reponse = rediriger_requete(data)
+            else:
+                try:
+                    reponse = rediriger_requete(data)
 
-                print("Taille de la reponse :", len(reponse))
-                print("Reponse HEX :", reponse.hex())
+                except socket.timeout:
+                    log("ERREUR", f"Timeout DNS : {domaine}")
+                    continue
 
-                serveur.sendto(reponse, adresse)
+                statut = "AUTORISE"
 
-                print("Reponse envoyee au client")
+            # Envoi de la reponse
+            serveur.sendto(reponse, adresse)
 
-            except socket.timeout:
-                print("Le DNS externe ne repond pas")
-
-            except OSError as erreur:
-                print("Erreur de redirection :", erreur)
+            log(statut, message)
 
         except socket.timeout:
             continue
 
-        except ValueError as erreur:
-            print("Erreur DNS :", erreur)
+        except (ValueError, OSError) as erreur:
+            log("ERREUR", erreur)
 
 except KeyboardInterrupt:
-    print("\nArret du serveur")
+    print("\nArret du serveur DNS")
 
 finally:
     serveur.close()
