@@ -59,10 +59,6 @@ def simuler():
 @app.get("/api/etat")
 def etat():
     with VERROU_ETAT:
-        alertes = [
-            {**alerte, "heure": alerte["heure"][:5]}
-            for alerte in ETAT_DOMOTIQUE["alertes"]
-        ]
         donnees = {
             **ETAT_DOMOTIQUE,
             "heure": (
@@ -70,7 +66,7 @@ def etat():
                 if ETAT_DOMOTIQUE["heure"]
                 else None
             ),
-            "alertes": alertes,
+            "alertes": list(ETAT_DOMOTIQUE["alertes"]),
             "cpu": ETAT_DOMOTIQUE["temperature_c"],
             "seuil": SEUIL_CPU,
             "connecte": (
@@ -138,10 +134,7 @@ def recevoir_mesure():
         alertes_connues = {alerte["id"] for alerte in ETAT_DOMOTIQUE["alertes"]}
         for alerte in alertes:
             if alerte["id"] not in alertes_connues:
-                ETAT_DOMOTIQUE["alertes"].append({
-                    **alerte,
-                    "heure": alerte["heure"][:5]
-                })
+                ETAT_DOMOTIQUE["alertes"].append(alerte)
                 alertes_connues.add(alerte["id"])
         ETAT_DOMOTIQUE["alertes"] = ETAT_DOMOTIQUE["alertes"][-50:]
         DERNIERE_RECEPTION = monotonic()

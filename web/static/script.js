@@ -62,6 +62,10 @@ function afficherHeure(heure) {
     return correspondance ? correspondance[1] : "--:--";
 }
 
+function afficherHeureAlerte(heure) {
+    return heure || "--:--:--";
+}
+
 function majAlertes(alertes) {
     listeAlertes.replaceChildren();
     if (!alertes.length) {
@@ -78,7 +82,7 @@ function majAlertes(alertes) {
 
         const heure = document.createElement("span");
         heure.className = "heure-alerte";
-        heure.textContent = afficherHeure(alerte.heure);
+        heure.textContent = afficherHeureAlerte(alerte.heure);
 
         const texte = document.createElement("span");
         texte.className = "message";
