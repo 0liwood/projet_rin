@@ -13,6 +13,10 @@ PORT = 53
 DNS_IP = "1.1.1.1"
 DNS_PORT = 53
 
+# ETAPE 9.1 : Configuration domotique
+DOMOTIQUE_IP = "127.0.0.1"
+DOMOTIQUE_PORT = 6767
+
 BLACKLIST = Path(__file__).resolve().parent / "blacklist.txt"
 
 TYPES_DNS = {
@@ -137,6 +141,24 @@ def creer_reponse_blocage(data, identifiant, flags, position):
     return header + question
 
 
+# ========== COMMUNICATION DOMOTIQUE ==========
+
+# ETAPE 9.1 : Nouvelle fonction
+def notifier_domotique():
+    try:
+        with socket.socket(
+            socket.AF_INET, socket.SOCK_DGRAM
+        ) as notification:
+
+            notification.sendto(
+                b"ALERTE",
+                (DOMOTIQUE_IP, DOMOTIQUE_PORT)
+            )
+
+    except OSError as erreur:
+        log("ERREUR", f"Domotique : {erreur}")
+
+
 # ========== DEMARRAGE ==========
 
 try:
@@ -155,6 +177,7 @@ print("========== PROJET RIN - DNS ==========")
 print(f"Serveur : {IP}:{PORT}")
 print(f"DNS externe : {DNS_IP}:{DNS_PORT}")
 print(f"Domaines bloques : {len(blacklist)}")
+print(f"Domotique : {DOMOTIQUE_IP}:{DOMOTIQUE_PORT}")
 print("======================================")
 
 
@@ -212,10 +235,14 @@ try:
 
                 statut = "AUTORISE"
 
-            # Envoi de la reponse
+            # Envoi de la reponse DNS
             serveur.sendto(reponse, adresse)
 
             log(statut, message)
+
+            # ETAPE 9.1 : Notification domotique
+            if statut == "BLOQUE":
+                notifier_domotique()
 
         except socket.timeout:
             continue
