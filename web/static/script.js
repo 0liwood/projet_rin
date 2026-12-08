@@ -109,7 +109,7 @@ function majEtat(donnees) {
 
 async function chargerEtat() {
     try {
-        const reponse = await fetch("/api/etat");
+        const reponse = await fetch("/api/etat", { cache: "no-store" });
         if (!reponse.ok) throw new Error(`Réponse HTTP ${reponse.status}`);
         majEtat(await reponse.json());
     } catch (erreur) {
