@@ -19,7 +19,7 @@ from gpiozero import PWMLED, OutputDevice
 GPIO_LED = 17
 GPIO_VENTILATEUR = 27
 
-INTERVALLE_MESURE = 1
+INTERVALLE_MESURE = 3
 
 HEURE_DEBUT_JOUR = 7
 HEURE_DEBUT_NUIT = 15
@@ -236,7 +236,7 @@ def surveiller(led, ventilateur, reception, url_serveur, seuil):
         # MESURE DE LA TEMPÉRATURE
         # ==========================================
 
-        # Planifie la prochaine mesure dans une seconde.
+        # Planifie la prochaine mesure dans trois secondes.
         prochaine_mesure = monotonic() + INTERVALLE_MESURE
 
         try:

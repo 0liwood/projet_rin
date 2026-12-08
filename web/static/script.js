@@ -51,6 +51,10 @@ function afficherDate(date) {
     });
 }
 
+function afficherHeure(heure) {
+    return heure ? heure.slice(0, 5) : "--:--";
+}
+
 function majAlertes(alertes) {
     listeAlertes.replaceChildren();
     if (!alertes.length) {
@@ -67,7 +71,7 @@ function majAlertes(alertes) {
 
         const heure = document.createElement("span");
         heure.className = "heure-alerte";
-        heure.textContent = alerte.heure || "--:--:--";
+        heure.textContent = afficherHeure(alerte.heure);
 
         const texte = document.createElement("span");
         texte.className = "message";
@@ -80,7 +84,7 @@ function majAlertes(alertes) {
 
 function majEtat(donnees) {
     valeurDate.textContent = afficherDate(donnees.date);
-    valeurHeure.textContent = donnees.heure || "--:--:--";
+    valeurHeure.textContent = afficherHeure(donnees.heure);
     valeurMode.textContent = donnees.mode
         ? `Mode ${donnees.mode}`
         : "En attente...";
