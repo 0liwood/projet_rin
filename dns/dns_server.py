@@ -13,7 +13,6 @@ PORT = 53
 DNS_IP = "1.1.1.1"
 DNS_PORT = 53
 
-# ETAPE 9.1 : Configuration domotique
 DOMOTIQUE_IP = "127.0.0.1"
 DOMOTIQUE_PORT = 6767
 
@@ -143,15 +142,16 @@ def creer_reponse_blocage(data, identifiant, flags, position):
 
 # ========== COMMUNICATION DOMOTIQUE ==========
 
-# ETAPE 9.1 : Nouvelle fonction
-def notifier_domotique():
+def notifier_domotique(domaine):
     try:
         with socket.socket(
             socket.AF_INET, socket.SOCK_DGRAM
         ) as notification:
 
+            message = f"ALERTE:{domaine}".encode("utf-8")
+
             notification.sendto(
-                b"ALERTE",
+                message,
                 (DOMOTIQUE_IP, DOMOTIQUE_PORT)
             )
 
@@ -191,7 +191,6 @@ try:
             if len(data) < 12:
                 raise ValueError("Paquet trop court")
 
-            # Decodage du header
             identifiant, flags, qdcount, _, _, _ = struct.unpack(
                 "!6H", data[:12]
             )
@@ -202,7 +201,6 @@ try:
             if qr != 0 or opcode != 0 or qdcount != 1:
                 raise ValueError("Requete DNS non supportee")
 
-            # Extraction de la question
             domaine, position = extraire_domaine(data)
 
             if position + 4 > len(data):
@@ -213,10 +211,10 @@ try:
             )
 
             type_dns = TYPES_DNS.get(qtype, str(qtype))
-
             message = f"{domaine} ({type_dns})"
 
-            # Filtrage
+            # Filtrage DNS
+
             if domaine_bloque(domaine, blacklist):
 
                 reponse = creer_reponse_blocage(
@@ -236,13 +234,15 @@ try:
                 statut = "AUTORISE"
 
             # Envoi de la reponse DNS
+
             serveur.sendto(reponse, adresse)
 
             log(statut, message)
 
-            # ETAPE 9.1 : Notification domotique
+            # Transmission du domaine bloque
+
             if statut == "BLOQUE":
-                notifier_domotique()
+                notifier_domotique(domaine)
 
         except socket.timeout:
             continue
