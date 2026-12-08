@@ -1,17 +1,17 @@
-function majHorloge() {
-    const maintenant = new Date();
-    document.getElementById("date").textContent = maintenant.toLocaleDateString("fr-CA", { weekday: "long", year: "numeric", month: "long", day: "numeric" });
-    document.getElementById("heure").textContent = maintenant.toLocaleTimeString("fr-CA", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-}
-majHorloge();
-setInterval(majHorloge, 1000);
-
 const racine = document.documentElement;
 const boutonTheme = document.getElementById("btn-theme");
 
 function majBoutonTheme() {
     const nuit = racine.getAttribute("data-theme") === "nuit";
     boutonTheme.textContent = nuit ? "Mode jour" : "Mode nuit";
+}
+
+try {
+    if (localStorage.getItem("theme") === "nuit") {
+        racine.setAttribute("data-theme", "nuit");
+    }
+} catch (erreur) {
+    console.warn("Le thème ne peut pas être enregistré.", erreur);
 }
 
 boutonTheme.addEventListener("click", () => {
@@ -23,7 +23,9 @@ boutonTheme.addEventListener("click", () => {
     }
     try {
         localStorage.setItem("theme", nuit ? "jour" : "nuit");
-    } catch (e) {}
+    } catch (erreur) {
+        console.warn("Le thème ne peut pas être enregistré.", erreur);
+    }
     majBoutonTheme();
 });
 majBoutonTheme();
@@ -32,67 +34,90 @@ const seuil = Number(document.body.dataset.seuil);
 const carteCpu = document.getElementById("carte-cpu");
 const valeurCpu = document.getElementById("cpu");
 const etatCpu = document.getElementById("etat-cpu");
+const valeurDate = document.getElementById("date");
+const valeurHeure = document.getElementById("heure");
+const valeurMode = document.getElementById("mode-domotique");
 const bandeau = document.getElementById("bandeau-alerte");
 const listeAlertes = document.getElementById("liste-alertes");
 
-let cpuEnSurchauffe = false;
+function afficherDate(date) {
+    if (!date) return "--";
+    const [annee, mois, jour] = date.split("-").map(Number);
+    return new Date(annee, mois - 1, jour).toLocaleDateString("fr-CA", {
+        weekday: "long",
+        year: "numeric",
+        month: "long",
+        day: "numeric"
+    });
+}
 
-function ajouterAlerte(message, estCpu) {
-    const vide = listeAlertes.querySelector(".vide");
-    if (vide) vide.remove();
+function majAlertes(alertes) {
+    listeAlertes.replaceChildren();
+    if (!alertes.length) {
+        const vide = document.createElement("li");
+        vide.className = "vide";
+        vide.textContent = "Aucune alerte à afficher.";
+        listeAlertes.append(vide);
+        return;
+    }
 
-    const li = document.createElement("li");
-    if (estCpu) li.classList.add("cpu"); 
-    
-    const heure = document.createElement("span");
-    heure.className = "heure-alerte";
-    heure.textContent = new Date().toLocaleTimeString("fr-CA", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-    
-    const texte = document.createElement("span");
-    texte.className = "message";
-    texte.textContent = message;
+    for (const alerte of [...alertes].reverse()) {
+        const li = document.createElement("li");
+        if (alerte.message.startsWith("Surchauffe CPU")) li.classList.add("cpu");
 
-    li.append(heure, texte);
-    listeAlertes.prepend(li);
+        const heure = document.createElement("span");
+        heure.className = "heure-alerte";
+        heure.textContent = alerte.heure || "--:--:--";
 
-    while (listeAlertes.children.length > 50){
-        listeAlertes.lastChild.remove();
+        const texte = document.createElement("span");
+        texte.className = "message";
+        texte.textContent = alerte.message;
+
+        li.append(heure, texte);
+        listeAlertes.append(li);
     }
 }
 
-function majCpu(temp) {
-    valeurCpu.textContent =temp.toFixed(1) + " °C";
+function majEtat(donnees) {
+    valeurDate.textContent = afficherDate(donnees.date);
+    valeurHeure.textContent = donnees.heure || "--:--:--";
+    valeurMode.textContent = donnees.mode
+        ? `Mode ${donnees.mode}`
+        : "En attente...";
+    bandeau.hidden = !donnees.connecte || !donnees.alerte_surchauffe;
+
     carteCpu.classList.remove("normal", "chaud", "critique");
-
-    if (temp >= seuil) {
-        carteCpu.classList.add("critique");
-        etatCpu.textContent = "Surchauffe !";
-        bandeau.hidden = false;
-
-        if(!cpuEnSurchauffe) {
-            ajouterAlerte("CPU en surchauffe (" + temp.toFixed(1) + " °C)", true);
-            cpuEnSurchauffe = true;
-        }
+    if (!donnees.connecte || donnees.cpu === null) {
+        valeurCpu.textContent = "-- °C";
+        etatCpu.textContent = "Domotique inaccessible";
     } else {
-        carteCpu.classList.add(temp >= seuil - 10 ? "chaud" : "normal");
-        etatCpu.textContent = temp >= seuil - 10 ? "Température élevée" : "Normal";
-        bandeau.hidden = true;
-        cpuEnSurchauffe = false;
-    }
-}
-
-async function majEtat() {
-    try{
-        const reponse = await fetch("/api/etat");
-        const donnees = await reponse.json();
-        majCpu(donnees.cpu);
-        if (donnees.alerte) {
-            ajouterAlerte(donnees.alerte, false);
+        valeurCpu.textContent = `${Number(donnees.cpu).toFixed(1)} °C`;
+        if (donnees.alerte_surchauffe) {
+            carteCpu.classList.add("critique");
+            etatCpu.textContent = "Surchauffe !";
+        } else if (donnees.cpu >= seuil - 10) {
+            carteCpu.classList.add("chaud");
+            etatCpu.textContent = "Température élevée";
+        } else {
+            carteCpu.classList.add("normal");
+            etatCpu.textContent = "Normal";
         }
-    } catch (e) {
+    }
+
+    majAlertes(donnees.alertes || []);
+}
+
+async function chargerEtat() {
+    try {
+        const reponse = await fetch("/api/etat");
+        if (!reponse.ok) throw new Error(`Réponse HTTP ${reponse.status}`);
+        majEtat(await reponse.json());
+    } catch (erreur) {
         etatCpu.textContent = "Serveur inaccessible";
+        valeurMode.textContent = "Indisponible";
+        console.error("Impossible de récupérer l'état domotique.", erreur);
     }
 }
 
-majEtat();
-setInterval(majEtat, 3000);
+chargerEtat();
+setInterval(chargerEtat, 3000);
