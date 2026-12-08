@@ -1,3 +1,23 @@
+# Environnements Python
+.venv/
+venv/
+
+# Fichiers temporaires Python
+__pycache__/
+*.pyc
+
+# Informations confidentielles
+.env
+
+# Bases de données locales
+*.db
+*.db-shm
+*.db-wal
+
+# Historiques
+logs/
+*.log
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[codz]
