@@ -1,78 +1,55 @@
 <!doctype html>
-<html lang="fr">
+<html lang="fr" data-theme="nuit">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>RIN - Filtrag DNS</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-  </head>
-  <body data-seuil="{{ seuil_cpu }}">
-    <main>
-        <header class="entete">
-            <h1>Projet RIN</h1>
-            <button id="btn-theme" type="button" class="secondaire">Mode nuit</button>
-        </header>
-
-        <section class="tableau" aria-label="Tableau de bord">
-            <div class="carte">
-                <span class="etiquette">Date</span>
-                <span class="valeur" id="date">--</span>
-            </div>
-            <div class="carte">
-                <span class="etiquette">Heure</span>
-                <span class="valeur" id="heure">--:--</span>
-            </div>
-            <div class="carte">
-                <span class="etiquette">Mode domotique</span>
-                <span class="valeur" id="mode-domotique">En attente...</span>
-            </div>
-            <div class="carte" id="carte-cpu">
-                <span class="etiquette">Température CPU</span>
-                <span class="valeur" id="cpu">-- °C</span>
-                <span class="sous-texte" id="etat-cpu">En attente...</span>
-            </div>
-        </section>
-
-        <div id="bandeau-alerte" class="bandeau-alerte" hidden role="alert">
-            Alerte : le CPU surchauffe !
-        </div>
-
-        <section class="journal">
-            <h2>Journal des alertes</h2>
-            <ul id="liste-alertes">
-                <li class="vide">Aucune alerte à afficher.</li>
+    <title>Projet RIN | Tableau de bord</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v='rin2') }}">
+    <script defer src="{{ url_for('static', filename='script.js', v='rin2') }}"></script>
+</head>
+<body data-seuil="{{ seuil_cpu }}">
+<main>
+    <header class="entete">
+        <div class="marque"><span class="logo" aria-hidden="true">R</span><div><strong>Projet RIN</strong><small>DNS · DOMOTIQUE · WEB</small></div></div>
+        <div class="actions"><span id="connexion" class="statut">Connexion…</span><button id="btn-theme" class="secondaire" type="button">Mode clair</button></div>
+    </header>
+    <section class="intro">
+        <p class="sur-titre">RASPBERRY PI 5 / RÉSEAU LOCAL</p>
+        <h1>Tableau de bord</h1>
+        <p>Gère ton filtrage DNS et surveille les événements de ton réseau.</p>
+    </section>
+    <section class="tableau" aria-label="Indicateurs">
+        <article class="carte"><span class="etiquette">Domaines filtrés</span><strong class="valeur">{{ domaines|length }}</strong><small>Règles de la blacklist</small></article>
+        <article class="carte"><span class="etiquette">Blocages récents</span><strong class="valeur" id="blocages">—</strong><small>Dans les 50 dernières alertes</small></article>
+        <article class="carte" id="carte-cpu"><span class="etiquette">Température CPU</span><strong class="valeur" id="cpu">— °C</strong><small id="etat-cpu">En attente…</small></article>
+        <article class="carte"><span class="etiquette">Mode domotique</span><strong class="valeur" id="mode-domotique">—</strong><small><span id="date">—</span> · <span id="heure">—</span></small></article>
+    </section>
+    <div id="bandeau-alerte" class="bandeau" role="alert" hidden>Attention : seuil de température CPU atteint ({{ seuil_cpu }} °C).</div>
+    <div class="panneaux">
+        <section class="panneau">
+            <div class="titre-panneau"><div><h2>Liste de blocage</h2><p>Les modifications s'appliquent aux nouvelles requêtes DNS.</p></div><span class="pastille">{{ domaines|length }}</span></div>
+            {% if erreur %}<p class="bandeau" role="alert">{{ erreur }}</p>{% endif %}
+            <form class="ajout" method="post" action="{{ url_for('ajouter') }}">
+                <label class="sr-only" for="domaine">Domaine à bloquer</label>
+                <input id="domaine" name="domaine" placeholder="exemple.com" required maxlength="253" spellcheck="false" autocomplete="off">
+                <button type="submit">+ Ajouter</button>
+            </form>
+            <label class="sr-only" for="recherche">Rechercher un domaine</label>
+            <input id="recherche" type="search" placeholder="Rechercher dans la blacklist…">
+            <ul class="domaines" id="domaines">
+                {% for domaine in domaines %}
+                <li data-domaine="{{ domaine }}"><span class="nom">{{ domaine }}</span><form method="post" action="{{ url_for('supprimer') }}"><input type="hidden" name="domaine" value="{{ domaine }}"><button class="supprimer" type="submit" aria-label="Supprimer {{ domaine }}">Supprimer</button></form></li>
+                {% else %}<li class="vide">Aucun domaine bloqué.</li>{% endfor %}
             </ul>
+            <p id="aucun-resultat" class="vide" hidden>Aucun résultat.</p>
         </section>
-
-        <h2>Domaines bloqués</h2>
-        <p class="sous-texte">Mode test</p>
-
-        <form class="ajout" method="post" action="/ajouter">
-            <input name="domaine" placeholder="exemple.test" required>
-            <button>Ajouter</button>
-        </form>
-
-        <ul class="domaines">
-            {% for domaine in domaines %}
-            <li>{{ domaine }}
-                <form method="post" action="/supprimer">
-                    <input type="hidden" name="domaine" value="{{ domaine }}">
-                    <button>Supprimer</button>
-                </form>
-            </li>
-            {% else %}
-            <li class="vide">Aucun domaine à afficher.</li>
-            {% endfor %}
-        </ul>
-
-        <form method="post" action="/simuler">
-            <button>Simuler un blocage</button>
-        </form>
-        {% if simulation %}
-        <p class="notice">Événement simulé : DNS bloqué</p>
-        {% endif %}
-    </main>
-
-    <script src="{{ url_for('static', filename='script.js', v='6') }}"></script>
+        <section class="panneau journal">
+            <div class="titre-panneau"><div><h2>Journal des alertes</h2><p>Événements réels reçus de la domotique.</p></div><span class="pastille" id="nb-alertes">0</span></div>
+            <ul id="liste-alertes"><li class="vide">En attente des premières alertes…</li></ul>
+            <p class="note">Les 50 dernières alertes sont conservées en mémoire.</p>
+        </section>
+    </div>
+    <footer><span>RIN / Cégep Limoilou</span><span id="synchro">En attente de données</span></footer>
+</main>
 </body>
 </html>

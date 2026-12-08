@@ -13,6 +13,9 @@ PORT = 53
 DNS_IP = "1.1.1.1"
 DNS_PORT = 53
 
+DOMOTIQUE_IP = "127.0.0.1"
+DOMOTIQUE_PORT = 6767
+
 BLACKLIST = Path(__file__).resolve().parent / "blacklist.txt"
 
 TYPES_DNS = {
@@ -105,6 +108,24 @@ def charger_blacklist():
     return domaines
 
 
+def signature_blacklist():
+    info = BLACKLIST.stat()
+    return (info.st_ino, info.st_mtime_ns, info.st_size)
+
+
+def actualiser_blacklist(blacklist, signature):
+    try:
+        nouvelle_signature = signature_blacklist()
+        if nouvelle_signature != signature:
+            nouvelle_liste = charger_blacklist()
+            log("INFO", f"Blacklist actualisee : {len(nouvelle_liste)} domaines")
+            return nouvelle_liste, nouvelle_signature
+    except (OSError, UnicodeError) as erreur:
+        log("ERREUR", f"Blacklist : {erreur}")
+    # Conserve la derniere liste valide si la lecture echoue.
+    return blacklist, signature
+
+
 def domaine_bloque(domaine, blacklist):
     segments = domaine.lower().rstrip(".").split(".")
 
@@ -137,12 +158,32 @@ def creer_reponse_blocage(data, identifiant, flags, position):
     return header + question
 
 
+# ========== COMMUNICATION DOMOTIQUE ==========
+
+def notifier_domotique(domaine):
+    try:
+        with socket.socket(
+            socket.AF_INET, socket.SOCK_DGRAM
+        ) as notification:
+
+            message = f"ALERTE:{domaine}".encode("utf-8")
+
+            notification.sendto(
+                message,
+                (DOMOTIQUE_IP, DOMOTIQUE_PORT)
+            )
+
+    except OSError as erreur:
+        log("ERREUR", f"Domotique : {erreur}")
+
+
 # ========== DEMARRAGE ==========
 
 try:
+    signature = signature_blacklist()
     blacklist = charger_blacklist()
 
-except OSError as erreur:
+except (OSError, UnicodeError) as erreur:
     log("ERREUR", erreur)
     raise SystemExit(1)
 
@@ -155,6 +196,7 @@ print("========== PROJET RIN - DNS ==========")
 print(f"Serveur : {IP}:{PORT}")
 print(f"DNS externe : {DNS_IP}:{DNS_PORT}")
 print(f"Domaines bloques : {len(blacklist)}")
+print(f"Domotique : {DOMOTIQUE_IP}:{DOMOTIQUE_PORT}")
 print("======================================")
 
 
@@ -168,7 +210,6 @@ try:
             if len(data) < 12:
                 raise ValueError("Paquet trop court")
 
-            # Decodage du header
             identifiant, flags, qdcount, _, _, _ = struct.unpack(
                 "!6H", data[:12]
             )
@@ -179,7 +220,6 @@ try:
             if qr != 0 or opcode != 0 or qdcount != 1:
                 raise ValueError("Requete DNS non supportee")
 
-            # Extraction de la question
             domaine, position = extraire_domaine(data)
 
             if position + 4 > len(data):
@@ -190,10 +230,13 @@ try:
             )
 
             type_dns = TYPES_DNS.get(qtype, str(qtype))
-
             message = f"{domaine} ({type_dns})"
 
-            # Filtrage
+            # Recharge uniquement si le fichier a change.
+            blacklist, signature = actualiser_blacklist(blacklist, signature)
+
+            # Filtrage DNS
+
             if domaine_bloque(domaine, blacklist):
 
                 reponse = creer_reponse_blocage(
@@ -212,10 +255,16 @@ try:
 
                 statut = "AUTORISE"
 
-            # Envoi de la reponse
+            # Envoi de la reponse DNS
+
             serveur.sendto(reponse, adresse)
 
             log(statut, message)
+
+            # Transmission du domaine bloque
+
+            if statut == "BLOQUE":
+                notifier_domotique(domaine)
 
         except socket.timeout:
             continue

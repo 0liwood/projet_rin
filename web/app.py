@@ -1,15 +1,16 @@
 from datetime import datetime
 import math
-from os import environ
+from os import environ, replace
+from tempfile import NamedTemporaryFile
 from pathlib import Path
 import re
 from threading import Lock
 from time import monotonic
 
-from flask import Flask, jsonify, render_template, request, redirect, url_for
+from flask import Flask, jsonify, render_template, request, redirect, url_for, abort
 
 app = Flask(__name__)
-LISTE = Path(__file__).with_name("test_blacklist.txt")
+LISTE = Path(__file__).resolve().parent.parent / "dns" / "blacklist.txt"
 
 SEUIL_CPU = float(environ.get("DOMOTIQUE_SEUIL_C", "49"))
 ETAT_DOMOTIQUE = {
@@ -22,39 +23,90 @@ ETAT_DOMOTIQUE = {
 }
 VERROU_ETAT = Lock()
 DERNIERE_RECEPTION = None
+VERROU_LISTE = Lock()
+
+# Le tableau de bord est reserve au Pi et aux ordinateurs de test autorises.
+CLIENTS_AUTORISES = {"127.0.0.1", "::1"} | {
+    ip.strip() for ip in environ.get("RIN_CLIENTS_WEB", "192.168.50.2").split(",")
+    if ip.strip()
+}
+
+@app.before_request
+def verifier_acces():
+    if request.remote_addr not in CLIENTS_AUTORISES:
+        abort(403)
+    if request.path == "/temperature" and request.remote_addr not in {"127.0.0.1", "::1"}:
+        abort(403)
+    if request.method == "POST":
+        origine = request.headers.get("Origin")
+        if origine and origine != request.host_url.rstrip("/"):
+            abort(403)
+        if request.headers.get("Sec-Fetch-Site") == "cross-site":
+            abort(403)
+
 
 def lire():
-    if not LISTE.exists():
+    try:
+        return LISTE.read_text(encoding="utf-8").splitlines()
+    except FileNotFoundError:
         return []
-    return LISTE.read_text(encoding='utf-8').splitlines()
+
+
+def normaliser(domaine):
+    return domaine.strip().lower().rstrip(".")
+
+
+def domaines_actifs(lignes):
+    return sorted({normaliser(d) for d in lignes
+                   if d.strip() and not d.strip().startswith("#")})
+
 
 def sauver(domaines):
-    LISTE.write_text("".join(d + "\n" for d in domaines), encoding='utf-8')
- 
+    # Remplacement atomique : le DNS ne lit jamais un fichier a moitie ecrit.
+    temporaire = None
+    try:
+        with NamedTemporaryFile(mode="w", encoding="utf-8", dir=LISTE.parent,
+                                delete=False) as fichier:
+            temporaire = Path(fichier.name)
+            fichier.write("".join(d + "\n" for d in domaines))
+        temporaire.chmod(LISTE.stat().st_mode & 0o777 if LISTE.exists() else 0o644)
+        replace(temporaire, LISTE)
+    finally:
+        if temporaire is not None:
+            temporaire.unlink(missing_ok=True)
+
+
 @app.get("/")
 def accueil():
-    return render_template("index.html", domaines=lire(), simulation=request.args.get("sim") == "1", seuil_cpu=SEUIL_CPU)
+    with VERROU_LISTE:
+        domaines = domaines_actifs(lire())
+    return render_template("index.html", domaines=domaines, seuil_cpu=SEUIL_CPU)
+
 
 @app.post("/ajouter")
 def ajouter():
-    d = request.form.get("domaine", "").strip().lower().rstrip(".")
+    d = normaliser(request.form.get("domaine", ""))
     motif = r"[a-z0-9]+(?:[a-z0-9-]*[a-z0-9])?"
-    if not re.fullmatch(motif + r"(?:\." + motif + r")+", d):
-        return "Entrer un domaine valide, sans URL.", 400
-    domaines = lire()
-    if d not in domaines:
-        sauver(domaines + [d])
+    if (len(d) > 253 or any(len(x) > 63 for x in d.split("."))
+            or not re.fullmatch(motif + r"(?:\." + motif + r")+", d)):
+        with VERROU_LISTE:
+            domaines = domaines_actifs(lire())
+        return render_template("index.html", domaines=domaines, seuil_cpu=SEUIL_CPU,
+                               erreur="Entre un domaine valide, sans URL."), 400
+    with VERROU_LISTE:
+        lignes = lire()
+        if d not in domaines_actifs(lignes):
+            sauver(lignes + [d])
     return redirect(url_for("accueil"))
+
 
 @app.post("/supprimer")
 def supprimer():
-    d = request.form.get("domaine", "")
-    sauver([x for x in lire() if x != d])
+    d = normaliser(request.form.get("domaine", ""))
+    with VERROU_LISTE:
+        sauver([x for x in lire() if normaliser(x) != d])
     return redirect(url_for("accueil"))
 
-@app.post("/simuler")
-def simuler():
-    return redirect(url_for("accueil", sim=1))
 
 @app.get("/api/etat")
 def etat():
@@ -141,5 +193,5 @@ def recevoir_mesure():
 
     return jsonify(ok=True)
 
-if __name__ == '__main__':
-    app.run(host='127.0.0.1', port=5000)
+if __name__ == "__main__":
+    app.run(host="0.0.0.0", port=5000, debug=False)

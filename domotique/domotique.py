@@ -1,145 +1,150 @@
 
 import json
 import socket
+
 from datetime import datetime
 from uuid import uuid4
-
 from os import environ
 from subprocess import getoutput
-from time import localtime, monotonic, sleep
+from time import localtime, monotonic
+from threading import Thread, Lock, Event
 from urllib.request import Request, urlopen
-
 from gpiozero import LED, PWMLED
 
 
-# ==================================================
-# CONSTANTES
-# ==================================================
+# ========== CONFIGURATION ==========
 
 GPIO_LED = 17
 GPIO_LED_VENTILATEUR = 27
 
 INTERVALLE_MESURE = 3
+INTERVALLE_LED = 0.01
 
 HEURE_DEBUT_JOUR = 7
-HEURE_DEBUT_NUIT = 15
+HEURE_DEBUT_NUIT = 20
 
 INTENSITE_LED_JOUR = 1.0
-INTENSITE_LED_NUIT = 0.2
+INTENSITE_LED_NUIT = 0.7
 
-DUREE_LED_JOUR = 0.2
-DUREE_LED_NUIT = 0.1
+DUREE_LED_JOUR = 2.0
+DUREE_LED_NUIT = 1.5
 
 
-# ==================================================
-# VARIABLES GLOBALES
-# ==================================================
+# ========== VARIABLES GLOBALES ==========
 
 alertes = 0
 alertes_en_attente = []
 
-# None signifie qu'aucune alerte n'a encore été reçue.
-annee = None
-mois = None
-jour = None
-heure = None
-minute = None
-seconde = None
+verrou = Lock()
+arret = Event()
 
 
-# ==================================================
-# MODE JOUR ET NUIT
-# ==================================================
+# ========== MODE JOUR ET NUIT ==========
 
 def est_mode_nuit():
-    """Retourne True si le système est en mode nuit."""
-
     heure_actuelle = localtime()[3]
 
-    # Si l'heure est entre 20 h et minuit
-    # OU entre minuit et 7 h.
-    if heure_actuelle >= HEURE_DEBUT_NUIT or heure_actuelle < HEURE_DEBUT_JOUR:
-        return True
-    else:
-        return False
+    return (
+        heure_actuelle >= HEURE_DEBUT_NUIT
+        or heure_actuelle < HEURE_DEBUT_JOUR
+    )
 
 
-# ==================================================
-# TRAITEMENT DES ALERTES DE L'ADBLOCKER
-# ==================================================
+# ========== ENREGISTREMENT DES ALERTES ==========
 
-def traiter_alerte_adblocker(led):
+def ajouter_alerte(message):
+    maintenant = datetime.now().astimezone()
 
-    global alertes, annee, mois, jour
-    global heure, minute, seconde
+    with verrou:
+        alertes_en_attente.append({
+            "id": uuid4().hex,
+            "message": message,
+            "date": maintenant.strftime("%Y-%m-%d"),
+            "heure": maintenant.strftime("%H:%M:%S")
+        })
 
-    # Incrémente le compteur d'alertes.
+
+def traiter_alerte_adblocker(led, domaine):
+    global alertes
+
     alertes += 1
 
-    # Récupère la date et l'heure de l'alerte.
-    maintenant = localtime()
+    ajouter_alerte(f"Site bloqué : {domaine}")
 
-    annee = maintenant[0]
-    mois = maintenant[1]
-    jour = maintenant[2]
-    heure = maintenant[3]
-    minute = maintenant[4]
-    seconde = maintenant[5]
-    alertes_en_attente.append({
-        "id": uuid4().hex,
-        "message": "Alerte reçue de l'adblocker",
-        "date": f"{annee:04d}-{mois:02d}-{jour:02d}",
-        "heure": f"{heure:02d}:{minute:02d}:{seconde:02d}"
-    })
+    if est_mode_nuit():
+        led.value = INTENSITE_LED_NUIT
+        duree = DUREE_LED_NUIT
+    else:
+        led.value = INTENSITE_LED_JOUR
+        duree = DUREE_LED_JOUR
+
+    heure = datetime.now().strftime("%H:%M:%S")
+
+    print(f"[{heure}] Alerte DNS n°{alertes} : {domaine}")
+
+    return monotonic() + duree
+
+
+# ========== THREAD 1 : RECEPTION UDP ET LED ==========
+
+def surveiller_alertes(led, reception):
+
+    extinction_led = 0
+
+    reception.settimeout(INTERVALLE_LED)
 
     try:
+        while not arret.is_set():
 
-        # Si le système est en mode nuit.
-        if est_mode_nuit():
+            try:
+                message = reception.recv(1024)
+                message = message.decode(
+                    "utf-8", errors="replace"
+                )
 
-            # Allume la LED à 20 % de son intensité.
-            led.value = INTENSITE_LED_NUIT
+                if message.startswith("ALERTE:"):
 
-            sleep(DUREE_LED_NUIT)
+                    domaine = message.split(":", 1)[1].strip()
 
-        # Sinon, le système est en mode jour.
-        else:
+                    if domaine:
+                        extinction_led = traiter_alerte_adblocker(
+                            led, domaine
+                        )
 
-            # Allume la LED à 100 % de son intensité.
-            led.value = INTENSITE_LED_JOUR
+                elif message == "ALERTE":
 
-            sleep(DUREE_LED_JOUR)
+                    extinction_led = traiter_alerte_adblocker(
+                        led, "Domaine inconnu"
+                    )
+
+            except socket.timeout:
+                pass
+
+            except OSError as erreur:
+                print(f"Erreur UDP : {erreur}")
+                arret.set()
+                break
+
+            # Extinction non bloquante de la LED
+
+            if extinction_led and monotonic() >= extinction_led:
+                led.off()
+                extinction_led = 0
 
     finally:
-
-        # Éteint la LED dans tous les cas.
         led.off()
 
-    # Affiche les informations de l'alerte.
-    print(f"Alerte n°{alertes}")
-    print(f"Date : {jour:02d}/{mois:02d}/{annee}")
-    print(f"Heure : {heure:02d}:{minute:02d}:{seconde:02d}")
 
-
-# ==================================================
-# MESURE DE LA TEMPÉRATURE DU CPU
-# ==================================================
+# ========== TEMPERATURE CPU ==========
 
 def lire_temperature_cpu():
 
-    # Exécute la commande de mesure de température.
     mesure = getoutput("vcgencmd measure_temp")
 
-    # Exemple de résultat : temp=48.2'C
-    # Retire les caractères inutiles.
-    temperature = float(mesure[5:-2])
-
-    return temperature
+    return float(mesure[5:-2])
 
 
-# ==================================================
-# TRANSMISSION DES DONNÉES AU SERVEUR
-# ==================================================
+# ========== COMMUNICATION AVEC FLASK ==========
 
 def envoyer_mesure(
     url_serveur,
@@ -148,9 +153,9 @@ def envoyer_mesure(
     mode_nuit,
     alertes_a_transmettre
 ):
+
     maintenant = datetime.now().astimezone()
 
-    # Prépare les données au format JSON.
     donnees = json.dumps({
         "temperature_c": temperature,
         "alerte_surchauffe": alerte_surchauffe,
@@ -160,7 +165,6 @@ def envoyer_mesure(
         "alertes": alertes_a_transmettre
     }).encode("utf-8")
 
-    # Prépare la requête HTTP.
     requete = Request(
         url_serveur,
         data=donnees,
@@ -168,188 +172,166 @@ def envoyer_mesure(
         method="POST"
     )
 
-    # Envoie les données au serveur.
     with urlopen(requete, timeout=2):
         pass
 
 
-# ==================================================
-# SURVEILLANCE PRINCIPALE
-# ==================================================
+# ========== THREAD 2 : TEMPERATURE ET FLASK ==========
 
-def surveiller(led, led_ventilateur, reception, url_serveur, seuil):
+def surveiller_temperature(
+    led_ventilateur,
+    url_serveur,
+    seuil
+):
 
-    prochaine_mesure = monotonic()
-
-    # Évite de créer plusieurs événements pendant la même surchauffe.
     surchauffe_signalee = False
-
-    # Permet de détecter un changement de mode.
     ancien_mode_nuit = None
 
-    while True:
+    while not arret.is_set():
 
-        # ==========================================
-        # VÉRIFICATION DU MODE JOUR ET NUIT
-        # ==========================================
-
+        debut = monotonic()
         mode_nuit = est_mode_nuit()
 
-        # Si le mode a changé depuis la dernière vérification.
+        # Detection du changement de mode
+
         if mode_nuit != ancien_mode_nuit:
 
-            if mode_nuit:
-                print("Activation du mode nuit.")
+            mode = "nuit" if mode_nuit else "jour"
 
-            else:
-                print("Activation du mode jour.")
+            print(f"Activation du mode {mode}.")
 
             ancien_mode_nuit = mode_nuit
 
-        # ==========================================
-        # RÉCEPTION DES ALERTES DE L'ADBLOCKER
-        # ==========================================
-
-        attente = prochaine_mesure - monotonic()
-
-        if attente > 0:
-
-            reception.settimeout(attente)
-
-            try:
-
-                # Attend un message provenant de l'adblocker.
-                message = reception.recv(1024)
-
-            except TimeoutError:
-
-                continue
-
-            # Si une alerte est reçue.
-            if message == b"ALERTE":
-
-                traiter_alerte_adblocker(led)
-
-            continue
-
-        # ==========================================
-        # MESURE DE LA TEMPÉRATURE
-        # ==========================================
-
-        # Planifie la prochaine mesure dans trois secondes.
-        prochaine_mesure = monotonic() + INTERVALLE_MESURE
+        # Lecture de la temperature
 
         try:
-
             temperature = lire_temperature_cpu()
 
         except ValueError:
-
-            print("Impossible de lire la température du CPU.")
-
+            print("Impossible de lire la temperature.")
+            arret.wait(INTERVALLE_MESURE)
             continue
 
-        print(f"Température du CPU : {temperature:.1f} °C")
+        print(f"Temperature CPU : {temperature:.1f} °C")
 
-        # ==========================================
-        # CONTRÔLE DE LA LED QUI REPRÉSENTE LE VENTILATEUR
-        # ==========================================
+        # Controle de la LED de surchauffe
 
-        if temperature >= seuil:
+        surchauffe = temperature >= seuil
 
+        if surchauffe:
             led_ventilateur.on()
 
-            surchauffe = True
-
         else:
-
             led_ventilateur.off()
-
-            surchauffe = False
-
-            # Autorise une nouvelle alerte de surchauffe.
             surchauffe_signalee = False
 
-        # ==========================================
-        # GESTION DE L'ALERTE DE SURCHAUFFE
-        # ==========================================
+        # Enregistrement de la surchauffe
 
         if surchauffe and not surchauffe_signalee:
-            maintenant = datetime.now().astimezone()
-            alertes_en_attente.append({
-                "id": uuid4().hex,
-                "message": f"Surchauffe CPU ({temperature:.1f} °C)",
-                "date": maintenant.strftime("%Y-%m-%d"),
-                "heure": maintenant.strftime("%H:%M:%S")
-            })
+
+            ajouter_alerte(
+                f"Surchauffe CPU ({temperature:.1f} °C)"
+            )
+
             surchauffe_signalee = True
 
-        # ==========================================
-        # ENVOI DES DONNÉES AU SERVEUR
-        # ==========================================
+        # Copie securisee des alertes
+
+        with verrou:
+            alertes_a_envoyer = alertes_en_attente.copy()
+
+        # Transmission vers Flask
 
         try:
-
             envoyer_mesure(
                 url_serveur,
                 temperature,
                 surchauffe,
                 mode_nuit,
-                alertes_en_attente
+                alertes_a_envoyer
             )
 
         except (OSError, ValueError) as erreur:
-
-            print(f"Échec de l'envoi au serveur : {erreur}")
+            print(f"Erreur Flask : {erreur}")
 
         else:
 
-            alertes_en_attente.clear()
+            # Supprimer uniquement les alertes transmises
+
+            with verrou:
+                del alertes_en_attente[:len(alertes_a_envoyer)]
+
+        # Respect de l'intervalle de mesure
+
+        attente = INTERVALLE_MESURE - (monotonic() - debut)
+
+        arret.wait(max(0, attente))
 
 
-# ==================================================
-# FONCTION PRINCIPALE
-# ==================================================
+# ========== FONCTION PRINCIPALE ==========
 
 def main():
 
-    # Adresse du serveur.
     url_serveur = environ.get(
         "DOMOTIQUE_URL_SERVEUR",
         "http://127.0.0.1:5000/temperature"
     )
 
-    # Seuil de température du CPU.
-    seuil = float(environ.get("DOMOTIQUE_SEUIL_C", "49"))
+    seuil = float(
+        environ.get("DOMOTIQUE_SEUIL_C", "49")
+    )
 
-    # Port de réception des alertes.
-    port = int(environ.get("DOMOTIQUE_PORT_ALERTES", "6767"))
+    port = int(
+        environ.get("DOMOTIQUE_PORT_ALERTES", "6767")
+    )
 
-    try:
+    arret.clear()
 
-        # Création du socket UDP.
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as reception:
+    with socket.socket(
+        socket.AF_INET, socket.SOCK_DGRAM
+    ) as reception:
 
-            reception.bind(("127.0.0.1", port))
+        reception.bind(("127.0.0.1", port))
 
-            # La LED sur GPIO27 représente le ventilateur.
-            with PWMLED(GPIO_LED) as led, LED(GPIO_LED_VENTILATEUR) as led_ventilateur:
+        with PWMLED(GPIO_LED) as led, LED(GPIO_LED_VENTILATEUR) as led_ventilateur:
 
-                print("Démarrage du service de domotique.")
+            print("====== PROJET RIN - DOMOTIQUE ======")
+            print(f"Reception UDP : 127.0.0.1:{port}")
+            print(f"Serveur Flask : {url_serveur}")
+            print(f"Seuil CPU : {seuil} °C")
+            print("Mode multithread actif")
+            print("Identification des sites bloques active")
+            print("====================================")
 
-                surveiller(
-                    led,
-                    led_ventilateur,
-                    reception,
-                    url_serveur,
-                    seuil
-                )
+            thread_alertes = Thread(
+                target=surveiller_alertes,
+                args=(led, reception)
+            )
 
-    except KeyboardInterrupt:
+            thread_temperature = Thread(
+                target=surveiller_temperature,
+                args=(led_ventilateur, url_serveur, seuil)
+            )
 
-        print("Arrêt de la surveillance.")
+            thread_alertes.start()
+            thread_temperature.start()
+
+            try:
+                while not arret.wait(0.5):
+                    pass
+
+            except KeyboardInterrupt:
+                print("\nArret de la domotique.")
+
+            finally:
+                arret.set()
+
+                thread_alertes.join()
+                thread_temperature.join()
+
+                led.off()
+                led_ventilateur.off()
 
 
 if __name__ == "__main__":
-
     main()
