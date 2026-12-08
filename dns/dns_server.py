@@ -1,13 +1,18 @@
-from pathlib import Path
+
 import socket
 import struct
+from pathlib import Path  # ETAPE 7
 
+
+# CONFIGURATION
 IP = "127.0.0.1"
 PORT = 6767
 
-# ETAPE 6 : Configuration du DNS externe
 DNS_IP = "1.1.1.1"
 DNS_PORT = 53
+
+# ETAPE 7 : Emplacement de la blacklist
+BLACKLIST = Path(__file__).resolve().parent / "blacklist.txt"
 
 
 # ETAPE 5 : Extraction du domaine
@@ -41,7 +46,7 @@ def extraire_domaine(data):
     return domaine, position
 
 
-# ETAPE 6 : Redirection vers le DNS externe
+# ETAPE 6 : Redirection DNS
 def rediriger_requete(data):
     with socket.socket(
         socket.AF_INET,
@@ -57,7 +62,45 @@ def rediriger_requete(data):
         return reponse
 
 
-# Creation du serveur UDP
+# ETAPE 7 : Chargement de la blacklist
+def charger_blacklist():
+    domaines = set()
+
+    with BLACKLIST.open("r", encoding="utf-8") as fichier:
+        for ligne in fichier:
+            domaine = ligne.strip().lower()
+
+            if domaine and not domaine.startswith("#"):
+                domaines.add(domaine.rstrip("."))
+
+    return domaines
+
+
+# ETAPE 7 : Verification du domaine
+def domaine_bloque(domaine, blacklist):
+    segments = domaine.lower().rstrip(".").split(".")
+
+    for i in range(len(segments)):
+        suffixe = ".".join(segments[i:])
+
+        if suffixe in blacklist:
+            return True
+
+    return False
+
+
+# ETAPE 7 : Charger la blacklist au demarrage
+try:
+    blacklist = charger_blacklist()
+
+except OSError as erreur:
+    print("Impossible de charger la blacklist :", erreur)
+    raise SystemExit(1)
+
+print("Domaines charges :", len(blacklist))
+
+
+# CREATION DU SERVEUR UDP
 serveur = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 
 serveur.bind((IP, PORT))
@@ -65,6 +108,8 @@ serveur.settimeout(1)
 
 print("Serveur actif sur", serveur.getsockname())
 
+
+# BOUCLE PRINCIPALE
 try:
     while True:
         try:
@@ -126,6 +171,7 @@ try:
                 print("Question DNS incomplete")
                 continue
 
+            # ETAPE 5 : QTYPE et QCLASS
             qtype, qclass = struct.unpack(
                 "!2H", data[position:position + 4]
             )
@@ -134,6 +180,15 @@ try:
             print("Domaine :", domaine)
             print("QTYPE :", qtype)
             print("QCLASS :", qclass)
+
+            # ETAPE 7 : Filtrage DNS
+            print("\n----Filtrage DNS----")
+
+            if domaine_bloque(domaine, blacklist):
+                print("[BLOQUE]", domaine)
+                continue
+
+            print("[AUTORISE]", domaine)
 
             # ETAPE 6 : Redirection DNS
             print("\n----Redirection DNS----")
