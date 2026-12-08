@@ -1,1 +1,5 @@
-youtube.com
+# Liste des domaines bloques
+
+facebook.com
+doubleclick.net
+ads.example.com

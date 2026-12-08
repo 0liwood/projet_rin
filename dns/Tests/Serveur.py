@@ -5,8 +5,12 @@ import struct
 IP = "127.0.0.1"
 PORT = 6767
 
+# ETAPE 6 : Configuration du DNS externe
+DNS_IP = "1.1.1.1"
+DNS_PORT = 53
 
-# ETAPE 5 : Fonction pour extraire le domaine
+
+# ETAPE 5 : Extraction du domaine
 def extraire_domaine(data):
     position = 12
     segments = []
@@ -35,6 +39,22 @@ def extraire_domaine(data):
     domaine = ".".join(segments)
 
     return domaine, position
+
+
+# ETAPE 6 : Redirection vers le DNS externe
+def rediriger_requete(data):
+    with socket.socket(
+        socket.AF_INET,
+        socket.SOCK_DGRAM
+    ) as dns_externe:
+
+        dns_externe.settimeout(3)
+
+        dns_externe.sendto(data, (DNS_IP, DNS_PORT))
+
+        reponse, adresse_dns = dns_externe.recvfrom(4096)
+
+        return reponse
 
 
 # Creation du serveur UDP
@@ -106,7 +126,6 @@ try:
                 print("Question DNS incomplete")
                 continue
 
-            # ETAPE 5 : Extraction du type et de la classe
             qtype, qclass = struct.unpack(
                 "!2H", data[position:position + 4]
             )
@@ -115,6 +134,25 @@ try:
             print("Domaine :", domaine)
             print("QTYPE :", qtype)
             print("QCLASS :", qclass)
+
+            # ETAPE 6 : Redirection DNS
+            print("\n----Redirection DNS----")
+
+            try:
+                reponse = rediriger_requete(data)
+
+                print("Taille de la reponse :", len(reponse))
+                print("Reponse HEX :", reponse.hex())
+
+                serveur.sendto(reponse, adresse)
+
+                print("Reponse envoyee au client")
+
+            except socket.timeout:
+                print("Le DNS externe ne repond pas")
+
+            except OSError as erreur:
+                print("Erreur de redirection :", erreur)
 
         except socket.timeout:
             continue
