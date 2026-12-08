@@ -108,6 +108,24 @@ def charger_blacklist():
     return domaines
 
 
+def signature_blacklist():
+    info = BLACKLIST.stat()
+    return (info.st_ino, info.st_mtime_ns, info.st_size)
+
+
+def actualiser_blacklist(blacklist, signature):
+    try:
+        nouvelle_signature = signature_blacklist()
+        if nouvelle_signature != signature:
+            nouvelle_liste = charger_blacklist()
+            log("INFO", f"Blacklist actualisee : {len(nouvelle_liste)} domaines")
+            return nouvelle_liste, nouvelle_signature
+    except (OSError, UnicodeError) as erreur:
+        log("ERREUR", f"Blacklist : {erreur}")
+    # Conserve la derniere liste valide si la lecture echoue.
+    return blacklist, signature
+
+
 def domaine_bloque(domaine, blacklist):
     segments = domaine.lower().rstrip(".").split(".")
 
@@ -162,9 +180,10 @@ def notifier_domotique(domaine):
 # ========== DEMARRAGE ==========
 
 try:
+    signature = signature_blacklist()
     blacklist = charger_blacklist()
 
-except OSError as erreur:
+except (OSError, UnicodeError) as erreur:
     log("ERREUR", erreur)
     raise SystemExit(1)
 
@@ -212,6 +231,9 @@ try:
 
             type_dns = TYPES_DNS.get(qtype, str(qtype))
             message = f"{domaine} ({type_dns})"
+
+            # Recharge uniquement si le fichier a change.
+            blacklist, signature = actualiser_blacklist(blacklist, signature)
 
             # Filtrage DNS
 

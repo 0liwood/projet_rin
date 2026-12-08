@@ -1,68 +1,35 @@
 :root {
-    --fond: #f3ecfc;
-    --carte: #ffffff;
-    --texte: #17233b;
-    --texte-doux: #5b6478;
-    --accent: #7139b7;
-    --bordure: #b6b0c5;
-    --ok-fond: #e9f5ef;
-    --ok-texte: #1d6b45;
-    --danger-fond: #fbe9e9;
-    --danger-texte: #b3261e;
-    --avert-fond: #fff4e5;
-    --avert-texte: #b35c00;
+    color-scheme: light;
+    --fond:#edf2f8; --surface:#fff; --texte:#14243a; --doux:#53667c;
+    --ligne:#d8e2ee; --accent:#086d68; --accent-texte:#fff;
+    --ok:#08765c; --danger:#b62946; --danger-fond:#fff0f2;
+    --ombre:0 12px 35px #15243a0b;
 }
-
 :root[data-theme="nuit"] {
-    --fond: #1e1e2f;
-    --carte: #2c2c3c;
-    --texte: #e0e0e0;
-    --texte-doux: #a0a0a0;
-    --accent: #9b59b6;
-    --bordure: #444444;
-    --ok-fond: #1d3d2f;
-    --ok-texte: #1d6b45;
-    --danger-fond: #3d1d1d;
-    --danger-texte: #ff4c4c;
-    --avert-fond: #3d331d;
-    --avert-texte: #ffb84c;
+    color-scheme:dark;
+    --fond:#0b1220; --surface:#131f30; --texte:#e8f1fc; --doux:#9fb0c5;
+    --ligne:#2a3a50; --accent:#53dbbd; --accent-texte:#08241e;
+    --ok:#65e5bc; --danger:#ff9aaa; --danger-fond:#351f30;
+    --ombre:0 12px 35px #0002;
 }
-
-
-
-body { font-family: system-ui, sans-serif; background-color: var(--fond); color: var(--texte); margin: 0; transition: background-color 0.3s, color 0.3s; }
-main { max-width: 650px; margin: 40px auto; padding: 24px; background: var(--carte); border-radius: 16px; transition: background-color 0.3s; }
-h1 { color: var(--accent); margin: 0; }
-h2 { font-size: 1.1rem; margin: 24px 0 8px; }
-input, button { padding: 10px; border-radius: 8px; border: 1px solid var(--bordure); font: inherit; }
-input { background: var(--carte); color: var(--texte); }
-button { background: var(--accent); color: white; cursor: pointer; }
-button.secondaire { background: transparent; color: var(--texte); }
-
-.entete { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
-.tableau {display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
-.carte { display: flex; flex-direction: column;gap: 4px; padding: 14px; border: 1px solid var(--bordure); border-radius: 12px; }
-.etiquette { font-size: 0.8rem; color: var(--texte-doux); text-transform: uppercase; letter-spacing: 0.04em; }
-.valeur { font-size: 1.5rem; font-weight: 600; }
-.sous-texte { font-size: 0.9rem; color: var(--texte-doux); margin: 0; }
-
-.carte.normal { background: var(--ok-fond); }
-.carte.chaud { background: var(--avert-fond); }
-.carte.critique { background: var(--danger-fond); border-color: var(--danger-texte); }
-.carte.critique .valeur { color: var(--danger-texte); }
-
-.bandeau-alerte { margin-top: 12px; padding: 12px 16px; border-radius: 10px; background: var(--danger-fond); color: var(--danger-texte); font-weight: 600; border: 1px solid var(--danger-texte); animation: clignoter 1.2s ease-in-out infinite; }
-.bandeau-alerte[hidden] { display: none; }
-@keyframes clignoter { 50% { opacity: 0.6; } }
-
-.journal ul { list-style: none; padding: 0; margin: 0; max-height: 200px; overflow-y: auto; border: 1px solid var(--bordure); border-radius: 10px; }
-.journal li { justify-content: flex-start; gap: 12px; border-bottom: 1px solid var(--bordure); }
-.journal li:last-child { border-bottom: none; }
-.journal .heure-alerte { font-variant-numeric: tabular-nums; color: var(--texte-doux); min-width: 70px; }
-.journal li.cpu .message { color: var(--danger-texte); font-weight: 600; }
-.ajout {display: flex; gap: 8px; margin-top: 12px; }
-.ajout input { flex: 1; }
-
-li { display: flex; justify-content: space-between; align-items: center; padding: 8px; }
-li.vide { color: var(--texte-doux); }
-.notice { background: var(--ok-fond); color: var(--ok-texte); padding: 12px; border-radius: 8px; }
+* {box-sizing:border-box}
+[hidden] {display:none!important}
+body {margin:0;background:var(--fond);color:var(--texte);font:15px/1.55 system-ui,sans-serif}
+main {max-width:1240px;margin:auto;padding:26px 32px}
+.entete,.marque,.actions,.titre-panneau,footer {display:flex;align-items:center;justify-content:space-between;gap:14px}
+.entete {padding-bottom:23px;border-bottom:1px solid var(--ligne);flex-wrap:wrap}
+.marque {justify-content:flex-start}.marque strong {font-size:19px}.marque small {display:block;font-size:10px;letter-spacing:.14em}
+.logo {width:44px;height:44px;display:grid;place-items:center;border-radius:13px;background:var(--accent);color:var(--accent-texte);font-size:25px;font-weight:800}
+small,.intro>p:last-child,.titre-panneau p,.note,footer {color:var(--doux)}
+.intro {margin:34px 0 25px}.sur-titre,.etiquette {font-size:11px;letter-spacing:.12em;font-weight:700;text-transform:uppercase;color:var(--doux)}
+.sur-titre {color:var(--accent);margin-bottom:5px}h1 {font-size:clamp(28px,4vw,43px);line-height:1.1;letter-spacing:-.04em;margin:0}h2 {font-size:20px;letter-spacing:-.025em;margin:0}.intro p:last-child {margin:12px 0 0}
+.tableau {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:15px}
+.carte,.panneau {background:var(--surface);border:1px solid var(--ligne);border-radius:17px;box-shadow:var(--ombre)}
+.carte {padding:20px;display:flex;flex-direction:column;gap:7px;min-width:0}.valeur {font-size:clamp(22px,2.5vw,32px);line-height:1.2;letter-spacing:-.04em;overflow-wrap:anywhere}.carte small {font-size:12px}.carte.critique {border-color:var(--danger)}.carte.critique .valeur {color:var(--danger)}
+.panneaux {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:18px;margin-top:22px;align-items:start}.panneau {padding:22px;min-width:0}.titre-panneau {align-items:flex-start;margin-bottom:18px}.titre-panneau p {font-size:13px;margin:5px 0 0}.pastille {border:1px solid var(--ligne);border-radius:30px;padding:3px 11px;font-weight:700;color:var(--doux)}
+.statut {color:var(--doux);font-size:13px;white-space:nowrap}.statut::before {content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor;margin-right:7px}.statut.en-ligne {color:var(--ok)}.statut.hors-ligne {color:var(--danger)}
+button,input {font:inherit;border:1px solid var(--ligne);border-radius:9px;padding:10px 13px}button {font-weight:650;cursor:pointer;background:var(--accent);color:var(--accent-texte);border-color:transparent;white-space:nowrap}button:hover {filter:brightness(.92)}button:focus-visible,input:focus-visible {outline:2px solid var(--accent);outline-offset:3px}input {min-width:0;background:var(--fond);color:var(--texte);width:100%}input::placeholder {color:var(--doux)}.secondaire,.supprimer {background:transparent;border-color:var(--ligne);color:var(--texte)}.supprimer {font-size:12px;padding:6px 10px;color:var(--danger)}
+.ajout {display:flex;gap:8px;margin-bottom:10px}.ajout input {flex:1}.domaines,#liste-alertes {list-style:none;padding:0;margin:14px 0 0;max-height:410px;overflow:auto;scrollbar-width:thin}.domaines li,#liste-alertes li {display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 0;border-bottom:1px solid var(--ligne)}.nom,.message {overflow-wrap:anywhere;min-width:0}.nom {font-weight:600}.vide,.note {color:var(--doux);font-size:13px}.note {margin:16px 0 0}.journal #liste-alertes {margin-top:0}.journal #liste-alertes li {justify-content:flex-start;align-items:flex-start}.indicateur {flex:none;width:8px;height:8px;border-radius:50%;background:var(--danger);margin-top:8px}.details {flex:1;min-width:0}.message {display:block;font-weight:650}.heure-alerte {font-size:12px;color:var(--doux)}
+.bandeau {background:var(--danger-fond);color:var(--danger);border:1px solid var(--danger);padding:12px 15px;border-radius:10px;margin:15px 0}.sr-only {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}footer {margin-top:25px;padding-top:18px;border-top:1px solid var(--ligne);font-size:12px;flex-wrap:wrap}
+@media(max-width:920px){.tableau{grid-template-columns:repeat(2,minmax(0,1fr))}.panneaux{grid-template-columns:1fr}}
+@media(max-width:540px){main{padding:16px}.actions{width:100%;justify-content:space-between}.carte,.panneau{padding:14px}.tableau{gap:9px}.ajout{flex-wrap:wrap}.ajout input{flex-basis:100%}.ajout button{width:100%}.intro{margin-top:24px}}
