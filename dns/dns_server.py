@@ -8,7 +8,7 @@ from datetime import datetime
 # ========== CONFIGURATION ==========
 
 IP = "192.168.50.1"
-PORT = 6767
+PORT = 53
 
 DNS_IP = "1.1.1.1"
 DNS_PORT = 53

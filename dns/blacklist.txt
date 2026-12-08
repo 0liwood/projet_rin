@@ -3,3 +3,4 @@
 facebook.com
 doubleclick.net
 ads.example.com
+example.com
