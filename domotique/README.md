@@ -21,3 +21,8 @@ Le seuil de surchauffe est de 49 °C par défaut. La variable
 `DOMOTIQUE_SEUIL_C` permet de le modifier; utiliser la même valeur pour le
 service web et le service domotique. Le programme nécessite les composants
 GPIO et la commande `vcgencmd` disponibles sur le Raspberry Pi.
+
+La LED sur GPIO17 signale les alertes de l'adblocker. Une deuxième LED sur
+GPIO27 représente le ventilateur : elle s'allume lorsque la température du CPU
+atteint le seuil et s'éteint lorsqu'elle redescend sous le seuil. Brancher
+chaque LED avec sa résistance appropriée.

@@ -9,7 +9,7 @@ from subprocess import getoutput
 from time import localtime, monotonic, sleep
 from urllib.request import Request, urlopen
 
-from gpiozero import PWMLED, OutputDevice
+from gpiozero import LED, PWMLED
 
 
 # ==================================================
@@ -17,7 +17,7 @@ from gpiozero import PWMLED, OutputDevice
 # ==================================================
 
 GPIO_LED = 17
-GPIO_VENTILATEUR = 27
+GPIO_LED_VENTILATEUR = 27
 
 INTERVALLE_MESURE = 3
 
@@ -177,7 +177,7 @@ def envoyer_mesure(
 # SURVEILLANCE PRINCIPALE
 # ==================================================
 
-def surveiller(led, ventilateur, reception, url_serveur, seuil):
+def surveiller(led, led_ventilateur, reception, url_serveur, seuil):
 
     prochaine_mesure = monotonic()
 
@@ -252,18 +252,18 @@ def surveiller(led, ventilateur, reception, url_serveur, seuil):
         print(f"Température du CPU : {temperature:.1f} °C")
 
         # ==========================================
-        # CONTRÔLE DU VENTILATEUR
+        # CONTRÔLE DE LA LED QUI REPRÉSENTE LE VENTILATEUR
         # ==========================================
 
         if temperature >= seuil:
 
-            ventilateur.on()
+            led_ventilateur.on()
 
             surchauffe = True
 
         else:
 
-            ventilateur.off()
+            led_ventilateur.off()
 
             surchauffe = False
 
@@ -332,14 +332,14 @@ def main():
 
             reception.bind(("127.0.0.1", port))
 
-            # Initialisation de la LED et du ventilateur.
-            with PWMLED(GPIO_LED) as led, OutputDevice(GPIO_VENTILATEUR) as ventilateur:
+            # La LED sur GPIO27 représente le ventilateur.
+            with PWMLED(GPIO_LED) as led, LED(GPIO_LED_VENTILATEUR) as led_ventilateur:
 
                 print("Démarrage du service de domotique.")
 
                 surveiller(
                     led,
-                    ventilateur,
+                    led_ventilateur,
                     reception,
                     url_serveur,
                     seuil
